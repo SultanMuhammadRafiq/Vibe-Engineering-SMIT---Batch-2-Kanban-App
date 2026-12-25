@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { INITIAL_BOARD_STATE } from "@/data/initialBoard";
-import { boardReducer, moveCardInColumns } from "@/lib/boardReducer";
+import {
+  boardReducer,
+  getNextCardStatus,
+  moveCardInColumns,
+} from "@/lib/boardReducer";
 import type { BoardState } from "@/types/kanban";
 
 describe("INITIAL_BOARD_STATE", () => {
-  it("defines exactly five fixed columns with dummy cards and assignees", () => {
+  it("defines five fixed columns with dummy cards, assignees, due dates, and statuses", () => {
     expect(INITIAL_BOARD_STATE.columns).toHaveLength(5);
     const totalCards = INITIAL_BOARD_STATE.columns.reduce(
       (sum, col) => sum + col.cards.length,
@@ -17,6 +21,8 @@ describe("INITIAL_BOARD_STATE", () => {
       for (const card of column.cards) {
         expect(card.title.trim().length).toBeGreaterThan(0);
         expect(card.assignee.trim().length).toBeGreaterThan(0);
+        expect(card.dueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(["pending", "incomplete", "completed"]).toContain(card.status);
       }
     }
   });
@@ -34,12 +40,16 @@ describe("boardReducer", () => {
             title: "Task One",
             details: "First detail",
             assignee: "Elena Vance",
+            dueDate: "2026-12-28",
+            status: "pending",
           },
           {
             id: "c-2",
             title: "Task Two",
             details: "Second detail",
             assignee: "Marcus Chen",
+            dueDate: "2026-12-30",
+            status: "incomplete",
           },
         ],
       },
@@ -52,6 +62,8 @@ describe("boardReducer", () => {
             title: "Task Three",
             details: "Third detail",
             assignee: "Priya Nair",
+            dueDate: "2027-01-02",
+            status: "completed",
           },
         ],
       },
@@ -82,7 +94,7 @@ describe("boardReducer", () => {
     expect(next).toBe(sampleState);
   });
 
-  it("adds a card with title, details, and assignee", () => {
+  it("adds a card with title, details, assignee, dueDate, and status", () => {
     const next = boardReducer(sampleState, {
       type: "ADD_CARD",
       columnId: "col-3",
@@ -90,6 +102,8 @@ describe("boardReducer", () => {
       title: "  Ship telemetry  ",
       details: "  Add page latency events  ",
       assignee: "  Sofia Reyes  ",
+      dueDate: "2027-01-10",
+      status: "incomplete",
     });
 
     expect(next.columns[2].cards).toEqual([
@@ -98,8 +112,26 @@ describe("boardReducer", () => {
         title: "Ship telemetry",
         details: "Add page latency events",
         assignee: "Sofia Reyes",
+        dueDate: "2027-01-10",
+        status: "incomplete",
       },
     ]);
+  });
+
+  it("defaults status to pending and dueDate to empty when omitted", () => {
+    const next = boardReducer(sampleState, {
+      type: "ADD_CARD",
+      columnId: "col-3",
+      id: "c-default",
+      title: "Draft spec",
+      details: "Initial outline",
+      assignee: "David Ross",
+    });
+
+    expect(next.columns[2].cards[0]).toMatchObject({
+      dueDate: "",
+      status: "pending",
+    });
   });
 
   it("rejects adding a card with missing title or assignee", () => {
@@ -120,6 +152,21 @@ describe("boardReducer", () => {
       assignee: "   ",
     });
     expect(noAssignee).toBe(sampleState);
+  });
+
+  it("updates card status and cycles through pending, incomplete, and completed", () => {
+    expect(getNextCardStatus("pending")).toBe("incomplete");
+    expect(getNextCardStatus("incomplete")).toBe("completed");
+    expect(getNextCardStatus("completed")).toBe("pending");
+
+    const next = boardReducer(sampleState, {
+      type: "SET_CARD_STATUS",
+      cardId: "c-1",
+      status: "completed",
+    });
+
+    expect(next.columns[0].cards[0].status).toBe("completed");
+    expect(next.columns[0].cards[1].status).toBe("incomplete");
   });
 
   it("deletes a card by id", () => {
@@ -164,14 +211,14 @@ describe("boardReducer", () => {
   });
 
   it("no-ops safely for identical or unknown ids", () => {
-    expect(
-      moveCardInColumns(sampleState.columns, "c-1", "c-1")
-    ).toBe(sampleState.columns);
-    expect(
-      moveCardInColumns(sampleState.columns, "missing", "col-2")
-    ).toBe(sampleState.columns);
-    expect(
-      moveCardInColumns(sampleState.columns, "c-1", "missing")
-    ).toBe(sampleState.columns);
+    expect(moveCardInColumns(sampleState.columns, "c-1", "c-1")).toBe(
+      sampleState.columns
+    );
+    expect(moveCardInColumns(sampleState.columns, "missing", "col-2")).toBe(
+      sampleState.columns
+    );
+    expect(moveCardInColumns(sampleState.columns, "c-1", "missing")).toBe(
+      sampleState.columns
+    );
   });
 });

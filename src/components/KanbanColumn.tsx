@@ -8,7 +8,10 @@ import {
 } from "@dnd-kit/sortable";
 import { Pencil, Plus } from "lucide-react";
 import { SortableKanbanCard } from "@/components/KanbanCard";
-import type { KanbanColumn as KanbanColumnType } from "@/types/kanban";
+import type {
+  CardStatus,
+  KanbanColumn as KanbanColumnType,
+} from "@/types/kanban";
 
 const COLUMN_ACCENTS = [
   {
@@ -41,17 +44,21 @@ const COLUMN_ACCENTS = [
 interface KanbanColumnProps {
   column: KanbanColumnType;
   index: number;
+  todayYmd: string;
   onRename: (columnId: string, newTitle: string) => void;
   onOpenAddModal: (columnId: string) => void;
   onDeleteCard: (cardId: string) => void;
+  onStatusChange: (cardId: string, status: CardStatus) => void;
 }
 
 export function KanbanColumn({
   column,
   index,
+  todayYmd,
   onRename,
   onOpenAddModal,
   onDeleteCard,
+  onStatusChange,
 }: KanbanColumnProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState(column.title);
@@ -178,7 +185,9 @@ export function KanbanColumn({
             <SortableKanbanCard
               key={card.id}
               card={card}
+              todayYmd={todayYmd}
               onDelete={onDeleteCard}
+              onStatusChange={onStatusChange}
             />
           ))}
         </SortableContext>

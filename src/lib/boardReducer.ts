@@ -1,5 +1,20 @@
 import { arrayMove } from "@dnd-kit/sortable";
-import type { BoardAction, BoardState, KanbanColumn } from "@/types/kanban";
+import type {
+  BoardAction,
+  BoardState,
+  CardStatus,
+  KanbanColumn,
+} from "@/types/kanban";
+
+const STATUS_CYCLE: Record<CardStatus, CardStatus> = {
+  pending: "incomplete",
+  incomplete: "completed",
+  completed: "pending",
+};
+
+export function getNextCardStatus(status: CardStatus): CardStatus {
+  return STATUS_CYCLE[status];
+}
 
 function findColumnByCardId(
   columns: KanbanColumn[],
@@ -99,7 +114,17 @@ export function boardReducer(
           col.id === action.columnId
             ? {
                 ...col,
-                cards: [...col.cards, { id, title, details, assignee }],
+                cards: [
+                  ...col.cards,
+                  {
+                    id,
+                    title,
+                    details,
+                    assignee,
+                    dueDate: (action.dueDate ?? "").trim(),
+                    status: action.status ?? "pending",
+                  },
+                ],
               }
             : col
         ),
@@ -112,6 +137,18 @@ export function boardReducer(
         columns: state.columns.map((col) => ({
           ...col,
           cards: col.cards.filter((card) => card.id !== action.cardId),
+        })),
+      };
+    }
+
+    case "SET_CARD_STATUS": {
+      return {
+        ...state,
+        columns: state.columns.map((col) => ({
+          ...col,
+          cards: col.cards.map((card) =>
+            card.id === action.cardId ? { ...card, status: action.status } : card
+          ),
         })),
       };
     }

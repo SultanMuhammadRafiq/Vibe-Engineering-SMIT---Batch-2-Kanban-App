@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import type { CardStatus } from "@/types/kanban";
 
 const SUGGESTED_ASSIGNEES = [
   "Elena Vance",
@@ -11,6 +12,12 @@ const SUGGESTED_ASSIGNEES = [
   "Sofia Reyes",
 ];
 
+const STATUS_OPTIONS: { value: CardStatus; label: string }[] = [
+  { value: "pending", label: "Pending" },
+  { value: "incomplete", label: "Incomplete" },
+  { value: "completed", label: "Completed" },
+];
+
 interface AddCardModalProps {
   columnTitle: string;
   onClose: () => void;
@@ -18,6 +25,8 @@ interface AddCardModalProps {
     title: string;
     details: string;
     assignee: string;
+    dueDate: string;
+    status: CardStatus;
   }) => void;
 }
 
@@ -29,6 +38,8 @@ export function AddCardModal({
   const [title, setTitle] = useState("");
   const [details, setDetails] = useState("");
   const [assignee, setAssignee] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [status, setStatus] = useState<CardStatus>("pending");
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -52,6 +63,8 @@ export function AddCardModal({
       title: title.trim(),
       details: details.trim(),
       assignee: assignee.trim(),
+      dueDate: dueDate.trim(),
+      status,
     });
   };
 
@@ -129,6 +142,52 @@ export function AddCardModal({
               placeholder="Scope, acceptance notes, or context..."
               className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-cyan-400 dark:focus:bg-slate-950 dark:focus:ring-cyan-400/20"
             />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="card-due-date-input"
+                className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
+                Due date
+              </label>
+              <input
+                id="card-due-date-input"
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-100 dark:focus:border-cyan-400 dark:focus:bg-slate-950 dark:focus:ring-cyan-400/20"
+              />
+            </div>
+
+            <div>
+              <span className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Status
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Card status"
+                className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-50/70 p-1 dark:border-slate-700 dark:bg-slate-950/70"
+              >
+                {STATUS_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={status === option.value}
+                    onClick={() => setStatus(option.value)}
+                    className={`rounded-lg px-2 py-1.5 text-[11px] font-medium transition-all ${
+                      status === option.value
+                        ? "bg-indigo-600 text-white shadow-xs dark:bg-cyan-500 dark:text-slate-950"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div>

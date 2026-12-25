@@ -9,18 +9,32 @@ describe("KanbanBoard component", () => {
     document.documentElement.classList.remove("dark");
   });
 
-  it("renders the Cadence header, five columns, and initial dummy cards", () => {
+  it("renders the Cadence header, five columns, status summary, and initial dummy cards", () => {
     render(<KanbanBoard />);
 
     expect(screen.getByRole("heading", { name: "Cadence" })).toBeInTheDocument();
+    expect(screen.getByTestId("status-summary")).toHaveTextContent("4 pending");
+    expect(screen.getByTestId("status-summary")).toHaveTextContent(
+      "3 incomplete"
+    );
+    expect(screen.getByTestId("status-summary")).toHaveTextContent(
+      "2 completed"
+    );
 
     for (const column of INITIAL_BOARD_STATE.columns) {
-      expect(screen.getByTestId(`kanban-column-${column.id}`)).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: column.title })).toBeInTheDocument();
+      expect(
+        screen.getByTestId(`kanban-column-${column.id}`)
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: column.title })
+      ).toBeInTheDocument();
     }
 
-    expect(screen.getByText("Design telemetry event schema")).toBeInTheDocument();
+    expect(
+      screen.getByText("Design telemetry event schema")
+    ).toBeInTheDocument();
     expect(screen.getAllByText("Elena Vance").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("card-due-card-1")).toHaveTextContent("Jan 4");
   });
 
   it("renames a column inline and supports cancelling with Escape", async () => {
@@ -35,9 +49,13 @@ describe("KanbanBoard component", () => {
     const input = screen.getByLabelText("Rename Backlog column");
     await user.clear(input);
     await user.type(input, "Triage{Escape}");
-    expect(screen.getByRole("heading", { name: "Backlog" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Backlog" })
+    ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Edit column name Backlog" }));
+    await user.click(
+      screen.getByRole("button", { name: "Edit column name Backlog" })
+    );
     const secondInput = screen.getByLabelText("Rename Backlog column");
     await user.clear(secondInput);
     await user.type(secondInput, "Triage{Enter}");
@@ -45,7 +63,7 @@ describe("KanbanBoard component", () => {
     expect(screen.getByRole("heading", { name: "Triage" })).toBeInTheDocument();
   });
 
-  it("adds a new card with title, details, and responsible person", async () => {
+  it("adds a new card with title, details, due date, status, and responsible person", async () => {
     const user = userEvent.setup();
     render(<KanbanBoard />);
 
@@ -62,19 +80,57 @@ describe("KanbanBoard component", () => {
       within(dialog).getByLabelText("Details"),
       "Ensure CSV columns match compliance spec."
     );
+    await user.type(within(dialog).getByLabelText("Due date"), "2027-01-15");
+    await user.click(within(dialog).getByRole("radio", { name: "Incomplete" }));
     await user.type(
       within(dialog).getByLabelText("Responsible person"),
       "Alex Mercer"
     );
 
-    await user.click(within(dialog).getByRole("button", { name: "Create card" }));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Create card" })
+    );
 
     const todoColumn = screen.getByTestId("kanban-column-col-todo");
-    expect(within(todoColumn).getByText("Verify audit log export")).toBeInTheDocument();
+    expect(
+      within(todoColumn).getByText("Verify audit log export")
+    ).toBeInTheDocument();
     expect(
       within(todoColumn).getByText("Ensure CSV columns match compliance spec.")
     ).toBeInTheDocument();
     expect(within(todoColumn).getByText("Alex Mercer")).toBeInTheDocument();
+    expect(within(todoColumn).getByText("Jan 15")).toBeInTheDocument();
+    expect(within(todoColumn).getByText("Incomplete")).toBeInTheDocument();
+  });
+
+  it("cycles a card status through pending, incomplete, and completed", async () => {
+    const user = userEvent.setup();
+    render(<KanbanBoard />);
+
+    const card = screen.getByTestId("kanban-card-card-1");
+    await user.click(
+      within(card).getByRole("button", {
+        name: "Status Pending for Design telemetry event schema, click to change",
+      })
+    );
+    expect(within(card).getByText("Incomplete")).toBeInTheDocument();
+
+    await user.click(
+      within(card).getByRole("button", {
+        name: "Status Incomplete for Design telemetry event schema, click to change",
+      })
+    );
+    expect(within(card).getByText("Completed")).toBeInTheDocument();
+    expect(screen.getByTestId("status-summary")).toHaveTextContent(
+      "3 completed"
+    );
+
+    await user.click(
+      within(card).getByRole("button", {
+        name: "Status Completed for Design telemetry event schema, click to change",
+      })
+    );
+    expect(within(card).getByText("Pending")).toBeInTheDocument();
   });
 
   it("deletes a card from its column", async () => {
@@ -104,7 +160,9 @@ describe("KanbanBoard component", () => {
       screen.getByRole("button", { name: "Switch to day mode" })
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Switch to day mode" }));
+    await user.click(
+      screen.getByRole("button", { name: "Switch to day mode" })
+    );
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 });

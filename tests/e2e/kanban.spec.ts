@@ -18,14 +18,13 @@ async function dragCardToTarget(
 
   await page.mouse.move(startX, startY);
   await page.mouse.down();
-  // Cross PointerSensor distance constraint (6px) cleanly before moving to target
   await page.mouse.move(startX + 12, startY + 12, { steps: 4 });
   await page.mouse.move(endX, endY, { steps: 18 });
   await page.mouse.up();
 }
 
 test.describe("Cadence Kanban MVP", () => {
-  test("loads with dummy data across five columns and zero console errors", async ({
+  test("loads with dummy data, due dates, status summary, and zero console errors", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -52,7 +51,19 @@ test.describe("Cadence Kanban MVP", () => {
       await expect(page.getByRole("heading", { name: title })).toBeVisible();
     }
 
+    await expect(page.getByTestId("status-summary")).toContainText("4 pending");
+    await expect(page.getByTestId("status-summary")).toContainText(
+      "3 incomplete"
+    );
+    await expect(page.getByTestId("status-summary")).toContainText(
+      "2 completed"
+    );
+
     await expect(page.getByText("Design telemetry event schema")).toBeVisible();
+    await expect(page.getByTestId("card-due-card-1")).toContainText("Jan 4");
+    await expect(page.getByTestId("card-due-card-3")).toContainText(
+      "Overdue Dec 22"
+    );
     await expect(page.getByText("Elena Vance").first()).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -81,7 +92,7 @@ test.describe("Cadence Kanban MVP", () => {
     await expect(page.getByRole("heading", { name: "Ready" })).toBeVisible();
   });
 
-  test("adds and deletes a card with title, details, and responsible person", async ({
+  test("adds a card with due date and status, cycles status, and deletes card", async ({
     page,
   }) => {
     await page.goto("/");
@@ -97,6 +108,8 @@ test.describe("Cadence Kanban MVP", () => {
     await dialog
       .getByLabel("Details")
       .fill("Confirm cross-column drag and drop updates column counters.");
+    await dialog.getByLabel("Due date").fill("2027-01-18");
+    await dialog.getByRole("radio", { name: "Incomplete" }).click();
     await dialog.getByLabel("Responsible person").fill("Jordan Lee");
     await dialog.getByRole("button", { name: "Create card" }).click();
 
@@ -108,7 +121,28 @@ test.describe("Cadence Kanban MVP", () => {
       )
     ).toBeVisible();
     await expect(reviewCol.getByText("Jordan Lee")).toBeVisible();
+    await expect(reviewCol.getByText("Jan 18")).toBeVisible();
     await expect(page.getByTestId("column-count-col-in-review")).toHaveText("2");
+    await expect(page.getByTestId("status-summary")).toContainText(
+      "4 incomplete"
+    );
+
+    // Cycle status of newly created card from Incomplete -> Completed -> Pending
+    await reviewCol
+      .getByRole("button", {
+        name: "Status Incomplete for Verify Playwright drag flow, click to change",
+      })
+      .click();
+    await expect(page.getByTestId("status-summary")).toContainText(
+      "3 completed"
+    );
+
+    await reviewCol
+      .getByRole("button", {
+        name: "Status Completed for Verify Playwright drag flow, click to change",
+      })
+      .click();
+    await expect(page.getByTestId("status-summary")).toContainText("5 pending");
 
     await reviewCol
       .getByRole("button", { name: "Delete Verify Playwright drag flow" })
@@ -118,6 +152,29 @@ test.describe("Cadence Kanban MVP", () => {
       reviewCol.getByText("Verify Playwright drag flow")
     ).toBeHidden();
     await expect(page.getByTestId("column-count-col-in-review")).toHaveText("1");
+  });
+
+  test("clears overdue warning when an overdue card is marked completed", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const todoCol = page.getByTestId("kanban-column-col-todo");
+    const dueBadge = page.getByTestId("card-due-card-3");
+    await expect(dueBadge).toContainText("Overdue Dec 22");
+
+    await todoCol
+      .getByRole("button", {
+        name: "Status Pending for Implement webhook retry queue, click to change",
+      })
+      .click();
+    await todoCol
+      .getByRole("button", {
+        name: "Status Incomplete for Implement webhook retry queue, click to change",
+      })
+      .click();
+
+    await expect(dueBadge).toHaveText("Dec 22");
   });
 
   test("drags and drops cards between columns including an empty column", async ({
@@ -132,7 +189,6 @@ test.describe("Cadence Kanban MVP", () => {
     await expect(page.getByTestId("column-count-col-backlog")).toHaveText("2");
     await expect(page.getByTestId("column-count-col-in-review")).toHaveText("1");
 
-    // Drag card-1 from Backlog into In Review
     await dragCardToTarget(
       page,
       page.getByTestId("kanban-card-card-1"),
@@ -148,7 +204,6 @@ test.describe("Cadence Kanban MVP", () => {
     await expect(page.getByTestId("column-count-col-backlog")).toHaveText("1");
     await expect(page.getByTestId("column-count-col-in-review")).toHaveText("2");
 
-    // Empty In Review by deleting both cards, then drag card-2 into the empty column
     await reviewCol
       .getByRole("button", { name: "Delete Design telemetry event schema" })
       .click();
@@ -180,9 +235,9 @@ test.describe("Cadence Kanban MVP", () => {
 
     await page.getByRole("button", { name: "Switch to night mode" }).click();
     await expect(html).toHaveClass(/\bdark\b/);
-    await expect(page.getByRole("button", { name: "Switch to day mode" })).toContainText(
-      "Night"
-    );
+    await expect(
+      page.getByRole("button", { name: "Switch to day mode" })
+    ).toContainText("Night");
 
     await page.getByRole("button", { name: "Switch to day mode" }).click();
     await expect(html).not.toHaveClass(/\bdark\b/);

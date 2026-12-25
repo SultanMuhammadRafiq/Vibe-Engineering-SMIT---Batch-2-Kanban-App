@@ -1,8 +1,12 @@
+export type CardStatus = "pending" | "incomplete" | "completed";
+
 export interface KanbanCard {
   id: string;
   title: string;
   details: string;
   assignee: string;
+  dueDate: string;
+  status: CardStatus;
 }
 
 export interface KanbanColumn {
@@ -23,7 +27,10 @@ export type BoardAction =
       title: string;
       details: string;
       assignee: string;
+      dueDate?: string;
+      status?: CardStatus;
       id?: string;
     }
   | { type: "DELETE_CARD"; cardId: string }
+  | { type: "SET_CARD_STATUS"; cardId: string; status: CardStatus }
   | { type: "MOVE_CARD"; activeId: string; overId: string };
