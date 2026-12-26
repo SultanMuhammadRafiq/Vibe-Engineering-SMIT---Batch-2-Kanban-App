@@ -1,8 +1,9 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { INITIAL_BOARD_STATE } from "@/data/initialBoard";
+import type { BoardPersistence } from "@/lib/supabase/boardService";
 
 describe("KanbanBoard component", () => {
   beforeEach(() => {
@@ -164,5 +165,60 @@ describe("KanbanBoard component", () => {
       screen.getByRole("button", { name: "Switch to day mode" })
     );
     expect(document.documentElement.classList.contains("dark")).toBe(false);
+  });
+
+  it("invokes persistence callbacks and displays user email and sign-out", async () => {
+    const user = userEvent.setup();
+    const persistence: BoardPersistence = {
+      fetchOrSeedBoard: vi.fn(),
+      renameColumn: vi.fn().mockResolvedValue(undefined),
+      createCard: vi.fn().mockResolvedValue(undefined),
+      deleteCard: vi.fn().mockResolvedValue(undefined),
+      updateCardStatus: vi.fn().mockResolvedValue(undefined),
+      syncBoardCardPositions: vi.fn().mockResolvedValue(undefined),
+    };
+    const onSignOut = vi.fn();
+
+    render(
+      <KanbanBoard
+        persistence={persistence}
+        userEmail="elena@cadence.dev"
+        onSignOut={onSignOut}
+      />
+    );
+
+    expect(screen.getByTestId("user-email")).toHaveTextContent(
+      "elena@cadence.dev"
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Edit column name Backlog" })
+    );
+    const input = screen.getByLabelText("Rename Backlog column");
+    await user.clear(input);
+    await user.type(input, "Intake{Enter}");
+    expect(persistence.renameColumn).toHaveBeenCalledWith(
+      "col-backlog",
+      "Intake"
+    );
+
+    const card = screen.getByTestId("kanban-card-card-1");
+    await user.click(
+      within(card).getByRole("button", {
+        name: "Status Pending for Design telemetry event schema, click to change",
+      })
+    );
+    expect(persistence.updateCardStatus).toHaveBeenCalledWith(
+      "card-1",
+      "incomplete"
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Delete Design telemetry event schema" })
+    );
+    expect(persistence.deleteCard).toHaveBeenCalledWith("card-1");
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 });
