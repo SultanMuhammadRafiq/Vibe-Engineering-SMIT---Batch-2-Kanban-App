@@ -17,17 +17,18 @@ A sleek, minimalist Kanban project management MVP built with Next.js, TypeScript
 .
 ├── agent.md
 ├── README.md
-└── frontend/
-    ├── src/
-    │   ├── app/
-    │   ├── components/
-    │   ├── data/
-    │   ├── lib/
-    │   └── types/
-    ├── tests/
-    │   ├── unit/
-    │   └── e2e/
-    └── package.json
+├── supabase/
+│   └── schema.sql
+├── src/
+│   ├── app/
+│   ├── components/
+│   ├── data/
+│   ├── lib/
+│   └── types/
+├── tests/
+│   ├── unit/
+│   └── e2e/
+└── package.json
 ```
 
 ## Execution Plan and Success Criteria
@@ -80,12 +81,11 @@ A sleek, minimalist Kanban project management MVP built with Next.js, TypeScript
 ## Getting Started
 
 1. Run [supabase/schema.sql](supabase/schema.sql) in the Supabase Dashboard SQL Editor.
-2. Copy `frontend/.env.example` to `frontend/.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+2. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 3. Add `http://localhost:3000/**` and `http://127.0.0.1:3000/**` under Supabase **Authentication -> URL Configuration -> Redirect URLs**.
 4. Start the app:
 
 ```bash
-cd frontend
 npm install
 npm run dev
 ```
@@ -93,7 +93,6 @@ npm run dev
 ## Testing
 
 ```bash
-cd frontend
 npm run lint        # ESLint
 npm run test        # Vitest unit tests
 npm run test:e2e    # Playwright integration tests

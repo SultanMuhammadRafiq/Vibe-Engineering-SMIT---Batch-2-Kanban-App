@@ -9,16 +9,16 @@
 - Priority: a slick, professional, gorgeous UI. Open with dummy data.
 
 ## Technical details
-- A Next.js app, in a subdirectory called `frontend`.
+- A Next.js App Router app at the repository root.
 - Supabase Postgres persistence with Row Level Security (`supabase/schema.sql`).
 - Supabase Auth (email/password sign-up and sign-in, per-user boards).
 - Use popular libraries, as simple as possible, elegant UI.
 - Professional & simple UI with extra modern style, smooth effects, animations and transitions.
 
 ## Color scheme
-- It should be vibrant 2 or 3 Colors 
-- Day night mode should be available 
-- Use professi& elegant colors only
+- It should use two or three vibrant colors.
+- Day and night modes should be available.
+- Use professional and elegant colors only.
 
 ## Strategy
 - Write a plan with success criteria for each phase, to be checked off.
