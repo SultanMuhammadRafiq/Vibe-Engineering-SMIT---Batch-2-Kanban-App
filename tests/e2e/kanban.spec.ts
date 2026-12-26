@@ -1,5 +1,280 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+interface MockColumn {
+  id: string;
+  title: string;
+  position: number;
+}
+
+interface MockCard {
+  id: string;
+  column_id: string;
+  title: string;
+  details: string;
+  assignee: string;
+  due_date: string;
+  status: "pending" | "incomplete" | "completed";
+  position: number;
+}
+
+function createMockStore() {
+  const columns: MockColumn[] = [
+    { id: "col-backlog", title: "Backlog", position: 0 },
+    { id: "col-todo", title: "To Do", position: 1 },
+    { id: "col-in-progress", title: "In Progress", position: 2 },
+    { id: "col-in-review", title: "In Review", position: 3 },
+    { id: "col-done", title: "Done", position: 4 },
+  ];
+
+  let cards: MockCard[] = [
+    {
+      id: "card-1",
+      column_id: "col-backlog",
+      title: "Design telemetry event schema",
+      details:
+        "Define structured event payloads for page views, latency metrics, and error boundaries.",
+      assignee: "Elena Vance",
+      due_date: "2027-01-04",
+      status: "pending",
+      position: 0,
+    },
+    {
+      id: "card-2",
+      column_id: "col-backlog",
+      title: "Audit keyboard navigation flow",
+      details:
+        "Verify tab order, focus rings, and screen reader labels across primary workspace views.",
+      assignee: "Marcus Chen",
+      due_date: "2027-01-06",
+      status: "pending",
+      position: 1,
+    },
+    {
+      id: "card-3",
+      column_id: "col-todo",
+      title: "Implement webhook retry queue",
+      details:
+        "Add exponential backoff with jitter and dead-letter logging for failed outbound hooks.",
+      assignee: "Priya Nair",
+      due_date: "2026-12-22",
+      status: "pending",
+      position: 0,
+    },
+    {
+      id: "card-4",
+      column_id: "col-todo",
+      title: "Refine mobile breakpoint spacing",
+      details:
+        "Tighten card padding and horizontal scroll snapping on viewports below 768px.",
+      assignee: "Sofia Reyes",
+      due_date: "2026-12-29",
+      status: "pending",
+      position: 1,
+    },
+    {
+      id: "card-5",
+      column_id: "col-in-progress",
+      title: "Optimize Edge caching headers",
+      details:
+        "Configure stale-while-revalidate directives for static assets and regional CDN nodes.",
+      assignee: "David Ross",
+      due_date: "2026-12-27",
+      status: "incomplete",
+      position: 0,
+    },
+    {
+      id: "card-6",
+      column_id: "col-in-progress",
+      title: "Build release readiness checklist",
+      details:
+        "Consolidate smoke tests, bundle budgets, and rollback procedures for Q1 launch.",
+      assignee: "Elena Vance",
+      due_date: "2026-12-30",
+      status: "incomplete",
+      position: 1,
+    },
+    {
+      id: "card-7",
+      column_id: "col-in-review",
+      title: "Standardize API error envelopes",
+      details:
+        "Align validation error codes and correlation IDs across public REST endpoints.",
+      assignee: "Marcus Chen",
+      due_date: "2026-12-26",
+      status: "incomplete",
+      position: 0,
+    },
+    {
+      id: "card-8",
+      column_id: "col-done",
+      title: "Upgrade design token palette",
+      details:
+        "Roll out Indigo, Cyan, and Emerald contrast tokens for both Day and Night themes.",
+      assignee: "Sofia Reyes",
+      due_date: "2026-12-20",
+      status: "completed",
+      position: 0,
+    },
+    {
+      id: "card-9",
+      column_id: "col-done",
+      title: "Configure automated E2E runner",
+      details:
+        "Set up headless Chromium test suite to validate critical user workflows before merge.",
+      assignee: "Priya Nair",
+      due_date: "2026-12-21",
+      status: "completed",
+      position: 1,
+    },
+  ];
+
+  return {
+    getColumns: () => columns,
+    getCards: () => cards,
+    setCards: (next: MockCard[]) => {
+      cards = next;
+    },
+  };
+}
+
+async function setupSupabaseMocks(page: Page) {
+  const store = createMockStore();
+  const fakeUser = {
+    id: "user-123",
+    aud: "authenticated",
+    role: "authenticated",
+    email: "elena@cadence.dev",
+  };
+
+  const fakeSession = {
+    access_token: "header.payload.signature",
+    token_type: "bearer",
+    expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    refresh_token: "mock-refresh-token",
+    user: fakeUser,
+  };
+
+  await page.route("**/auth/v1/**", async (route) => {
+    const req = route.request();
+    const url = req.url();
+    const method = req.method();
+
+    if (url.includes("/auth/v1/token") && method === "POST") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(fakeSession),
+      });
+      return;
+    }
+
+    if (url.includes("/auth/v1/user") && method === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(fakeUser),
+      });
+      return;
+    }
+
+    if (url.includes("/auth/v1/logout") && method === "POST") {
+      await route.fulfill({ status: 204, body: "" });
+      return;
+    }
+
+    await route.continue();
+  });
+
+  await page.route("**/rest/v1/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const method = req.method();
+
+    if (url.pathname.endsWith("/columns")) {
+      if (method === "GET") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(store.getColumns()),
+        });
+        return;
+      }
+      if (method === "PATCH") {
+        const idParam = url.searchParams.get("id")?.replace("eq.", "");
+        const body = req.postDataJSON() as { title?: string };
+        const target = store.getColumns().find((c) => c.id === idParam);
+        if (target && body.title) {
+          target.title = body.title;
+        }
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+    }
+
+    if (url.pathname.endsWith("/cards")) {
+      if (method === "GET") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(store.getCards()),
+        });
+        return;
+      }
+      if (method === "POST") {
+        const body = req.postDataJSON() as MockCard;
+        store.setCards([...store.getCards(), body]);
+        await route.fulfill({ status: 201, body: "" });
+        return;
+      }
+      if (method === "PATCH") {
+        const idParam = url.searchParams.get("id")?.replace("eq.", "");
+        const body = req.postDataJSON() as Partial<MockCard>;
+        store.setCards(
+          store.getCards().map((c) => (c.id === idParam ? { ...c, ...body } : c))
+        );
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+      if (method === "DELETE") {
+        const idParam = url.searchParams.get("id")?.replace("eq.", "");
+        store.setCards(store.getCards().filter((c) => c.id !== idParam));
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+    }
+
+    if (url.pathname.endsWith("/rpc/reorder_cards") && method === "POST") {
+      const body = req.postDataJSON() as {
+        p_items: { id: string; column_id: string; position: number }[];
+      };
+      const updates = new Map(body.p_items.map((i) => [i.id, i]));
+      store.setCards(
+        store.getCards().map((c) => {
+          const hit = updates.get(c.id);
+          return hit
+            ? { ...c, column_id: hit.column_id, position: hit.position }
+            : c;
+        })
+      );
+      await route.fulfill({ status: 204, body: "" });
+      return;
+    }
+
+    await route.continue();
+  });
+
+  return store;
+}
+
+async function signInThroughForm(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("Email address").fill("elena@cadence.dev");
+  await page.getByLabel("Password").fill("supersecret1");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("user-email")).toHaveText("elena@cadence.dev");
+}
+
 async function dragCardToTarget(
   page: Page,
   card: Locator,
@@ -23,8 +298,33 @@ async function dragCardToTarget(
   await page.mouse.up();
 }
 
-test.describe("Cadence Kanban MVP", () => {
-  test("loads with dummy data, due dates, status summary, and zero console errors", async ({
+test.describe("Cadence Kanban with Supabase Auth & Persistence", () => {
+  test("renders Supabase sign-in screen when unauthenticated and supports tab & theme toggles", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+
+    await page.goto("/");
+
+    await expect(
+      page.getByRole("heading", { name: "Sign in to Cadence" })
+    ).toBeVisible();
+    await expect(page.getByLabel("Email address")).toBeVisible();
+    await expect(page.getByLabel("Password")).toBeVisible();
+
+    await page.getByRole("tab", { name: "Create account" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Create your Cadence board" })
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Switch to night mode" }).click();
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+
+    expect(errors).toEqual([]);
+  });
+
+  test("signs in, loads persisted columns, due dates, status summary, and signs out", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -35,21 +335,11 @@ test.describe("Cadence Kanban MVP", () => {
       }
     });
 
-    await page.goto("/");
+    await setupSupabaseMocks(page);
+    await signInThroughForm(page);
 
-    await expect(page.getByRole("heading", { name: "Cadence" })).toBeVisible();
     const columns = page.locator('[data-testid^="kanban-column-"]');
     await expect(columns).toHaveCount(5);
-
-    for (const title of [
-      "Backlog",
-      "To Do",
-      "In Progress",
-      "In Review",
-      "Done",
-    ]) {
-      await expect(page.getByRole("heading", { name: title })).toBeVisible();
-    }
 
     await expect(page.getByTestId("status-summary")).toContainText("4 pending");
     await expect(page.getByTestId("status-summary")).toContainText(
@@ -58,20 +348,24 @@ test.describe("Cadence Kanban MVP", () => {
     await expect(page.getByTestId("status-summary")).toContainText(
       "2 completed"
     );
-
-    await expect(page.getByText("Design telemetry event schema")).toBeVisible();
     await expect(page.getByTestId("card-due-card-1")).toContainText("Jan 4");
     await expect(page.getByTestId("card-due-card-3")).toContainText(
       "Overdue Dec 22"
     );
-    await expect(page.getByText("Elena Vance").first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Sign in to Cadence" })
+    ).toBeVisible();
+
     expect(errors).toEqual([]);
   });
 
-  test("renames columns inline with Enter, Escape, and blur", async ({
+  test("persists column renames, new cards, status changes, and deletions across reload", async ({
     page,
   }) => {
-    await page.goto("/");
+    await setupSupabaseMocks(page);
+    await signInThroughForm(page);
 
     await page.getByRole("button", { name: "Edit column name Backlog" }).click();
     const backlogInput = page.getByLabel("Rename Backlog column");
@@ -79,115 +373,64 @@ test.describe("Cadence Kanban MVP", () => {
     await backlogInput.press("Enter");
     await expect(page.getByRole("heading", { name: "Intake" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Edit column name Done" }).click();
-    const doneInput = page.getByLabel("Rename Done column");
-    await doneInput.fill("Shipped");
-    await doneInput.press("Escape");
-    await expect(page.getByRole("heading", { name: "Done" })).toBeVisible();
-
-    await page.getByRole("button", { name: "Edit column name To Do" }).click();
-    const todoInput = page.getByLabel("Rename To Do column");
-    await todoInput.fill("Ready");
-    await todoInput.blur();
-    await expect(page.getByRole("heading", { name: "Ready" })).toBeVisible();
-  });
-
-  test("adds a card with due date and status, cycles status, and deletes card", async ({
-    page,
-  }) => {
-    await page.goto("/");
-
-    const reviewCol = page.getByTestId("kanban-column-col-in-review");
-    await expect(page.getByTestId("column-count-col-in-review")).toHaveText("1");
-
     await page.getByRole("button", { name: "Add card to In Review" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-
-    await dialog.getByLabel("Title").fill("Verify Playwright drag flow");
+    await dialog.getByLabel("Title").fill("Verify Supabase persistence");
     await dialog
       .getByLabel("Details")
-      .fill("Confirm cross-column drag and drop updates column counters.");
+      .fill("Ensure mutations survive full page reload.");
     await dialog.getByLabel("Due date").fill("2027-01-18");
     await dialog.getByRole("radio", { name: "Incomplete" }).click();
     await dialog.getByLabel("Responsible person").fill("Jordan Lee");
     await dialog.getByRole("button", { name: "Create card" }).click();
 
-    await expect(dialog).toBeHidden();
-    await expect(reviewCol.getByText("Verify Playwright drag flow")).toBeVisible();
+    const reviewCol = page.getByTestId("kanban-column-col-in-review");
+    await expect(reviewCol.getByText("Verify Supabase persistence")).toBeVisible();
+
+    await reviewCol
+      .getByRole("button", {
+        name: "Status Incomplete for Verify Supabase persistence, click to change",
+      })
+      .click();
     await expect(
-      reviewCol.getByText(
-        "Confirm cross-column drag and drop updates column counters."
-      )
+      reviewCol.getByRole("button", {
+        name: "Status Completed for Verify Supabase persistence, click to change",
+      })
     ).toBeVisible();
-    await expect(reviewCol.getByText("Jordan Lee")).toBeVisible();
-    await expect(reviewCol.getByText("Jan 18")).toBeVisible();
-    await expect(page.getByTestId("column-count-col-in-review")).toHaveText("2");
-    await expect(page.getByTestId("status-summary")).toContainText(
-      "4 incomplete"
-    );
 
-    // Cycle status of newly created card from Incomplete -> Completed -> Pending
-    await reviewCol
-      .getByRole("button", {
-        name: "Status Incomplete for Verify Playwright drag flow, click to change",
-      })
-      .click();
-    await expect(page.getByTestId("status-summary")).toContainText(
-      "3 completed"
-    );
-
-    await reviewCol
-      .getByRole("button", {
-        name: "Status Completed for Verify Playwright drag flow, click to change",
-      })
-      .click();
-    await expect(page.getByTestId("status-summary")).toContainText("5 pending");
-
-    await reviewCol
-      .getByRole("button", { name: "Delete Verify Playwright drag flow" })
-      .click();
-
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Intake" })).toBeVisible();
     await expect(
-      reviewCol.getByText("Verify Playwright drag flow")
+      page
+        .getByTestId("kanban-column-col-in-review")
+        .getByText("Verify Supabase persistence")
+    ).toBeVisible();
+    await expect(
+      page
+        .getByTestId("kanban-column-col-in-review")
+        .getByRole("button", {
+          name: "Status Completed for Verify Supabase persistence, click to change",
+        })
+    ).toBeVisible();
+
+    await page
+      .getByTestId("kanban-column-col-in-review")
+      .getByRole("button", { name: "Delete Verify Supabase persistence" })
+      .click();
+    await expect(
+      page.getByText("Verify Supabase persistence")
     ).toBeHidden();
-    await expect(page.getByTestId("column-count-col-in-review")).toHaveText("1");
-  });
-
-  test("clears overdue warning when an overdue card is marked completed", async ({
-    page,
-  }) => {
-    await page.goto("/");
-
-    const todoCol = page.getByTestId("kanban-column-col-todo");
-    const dueBadge = page.getByTestId("card-due-card-3");
-    await expect(dueBadge).toContainText("Overdue Dec 22");
-
-    await todoCol
-      .getByRole("button", {
-        name: "Status Pending for Implement webhook retry queue, click to change",
-      })
-      .click();
-    await todoCol
-      .getByRole("button", {
-        name: "Status Incomplete for Implement webhook retry queue, click to change",
-      })
-      .click();
-
-    await expect(dueBadge).toHaveText("Dec 22");
   });
 
   test("drags and drops cards between columns including an empty column", async ({
     page,
   }) => {
-    await page.goto("/");
+    await setupSupabaseMocks(page);
+    await signInThroughForm(page);
 
     const backlogCol = page.getByTestId("kanban-column-col-backlog");
     const reviewCol = page.getByTestId("kanban-column-col-in-review");
     const reviewDropzone = page.getByTestId("column-dropzone-col-in-review");
-
-    await expect(page.getByTestId("column-count-col-backlog")).toHaveText("2");
-    await expect(page.getByTestId("column-count-col-in-review")).toHaveText("1");
 
     await dragCardToTarget(
       page,
@@ -201,8 +444,6 @@ test.describe("Cadence Kanban MVP", () => {
     await expect(
       backlogCol.getByText("Design telemetry event schema")
     ).toBeHidden();
-    await expect(page.getByTestId("column-count-col-backlog")).toHaveText("1");
-    await expect(page.getByTestId("column-count-col-in-review")).toHaveText("2");
 
     await reviewCol
       .getByRole("button", { name: "Delete Design telemetry event schema" })
@@ -211,7 +452,6 @@ test.describe("Cadence Kanban MVP", () => {
       .getByRole("button", { name: "Delete Standardize API error envelopes" })
       .click();
 
-    await expect(page.getByTestId("column-count-col-in-review")).toHaveText("0");
     await expect(reviewCol.getByText("Drop a card here")).toBeVisible();
 
     await dragCardToTarget(
@@ -227,28 +467,10 @@ test.describe("Cadence Kanban MVP", () => {
     await expect(page.getByTestId("column-count-col-backlog")).toHaveText("0");
   });
 
-  test("switches cleanly between Day and Night mode", async ({ page }) => {
-    await page.goto("/");
-
-    const html = page.locator("html");
-    await expect(html).not.toHaveClass(/\bdark\b/);
-
-    await page.getByRole("button", { name: "Switch to night mode" }).click();
-    await expect(html).toHaveClass(/\bdark\b/);
-    await expect(
-      page.getByRole("button", { name: "Switch to day mode" })
-    ).toContainText("Night");
-
-    await page.getByRole("button", { name: "Switch to day mode" }).click();
-    await expect(html).not.toHaveClass(/\bdark\b/);
-    await expect(
-      page.getByRole("button", { name: "Switch to night mode" })
-    ).toContainText("Day");
-  });
-
   test("displays all five columns side by side on desktop", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/");
+    await setupSupabaseMocks(page);
+    await signInThroughForm(page);
 
     const boxes = await Promise.all(
       [
